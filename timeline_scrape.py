@@ -190,33 +190,61 @@ USER_LOOKUP_FEATURES = {
     "responsive_web_graphql_timeline_navigation_enabled": True,
 }
 
-TIMELINE_URL = "https://x.com/i/api/graphql/bt4TKuFz4T7Ckk-VvQVSow/UserTweetsAndReplies"
+TIMELINE_URL = "https://x.com/i/api/graphql/qUpkZU6eN8MbtQb7rC_pYg/UserTweetsAndReplies"
 TIMELINE_FEATURES = {
-    "rweb_tipjar_consumption_enabled": True,
-    "responsive_web_graphql_exclude_directive_enabled": True,
+    "rweb_video_screen_enabled": False,
+    "rweb_cashtags_enabled": True,
+    "profile_label_improvements_pcf_label_in_post_enabled": True,
+    "responsive_web_profile_redirect_enabled": False,
+    "rweb_tipjar_consumption_enabled": False,
     "verified_phone_label_enabled": False,
     "creator_subscriptions_tweet_preview_api_enabled": True,
     "responsive_web_graphql_timeline_navigation_enabled": True,
     "responsive_web_graphql_skip_user_profile_image_extensions_enabled": False,
+    "premium_content_api_read_enabled": False,
     "communities_web_enable_tweet_community_results_fetch": True,
     "c9s_tweet_anatomy_moderator_badge_enabled": True,
+    "c9s_list_members_action_api_enabled": False,
+    "c9s_superc9s_indication_enabled": False,
+    "responsive_web_grok_analyze_button_fetch_trends_enabled": False,
+    "responsive_web_grok_analyze_post_followups_enabled": True,
+    "rweb_cashtags_composer_attachment_enabled": True,
+    "responsive_web_jetfuel_frame": True,
+    "responsive_web_grok_share_attachment_enabled": True,
+    "responsive_web_grok_annotations_enabled": True,
     "articles_preview_enabled": True,
     "responsive_web_edit_tweet_api_enabled": True,
+    "rweb_conversational_replies_downvote_enabled": False,
     "graphql_is_translatable_rweb_tweet_is_translatable_enabled": True,
     "view_counts_everywhere_api_enabled": True,
     "longform_notetweets_consumption_enabled": True,
     "responsive_web_twitter_article_tweet_consumption_enabled": True,
-    "tweet_awards_web_tipping_enabled": False,
-    "creator_subscriptions_quote_tweet_preview_enabled": False,
-    "freedom_of_speech_not_reach_fetch_enabled": False,
+    "content_disclosure_indicator_enabled": True,
+    "content_disclosure_ai_generated_indicator_enabled": True,
+    "responsive_web_grok_show_grok_translated_post": True,
+    "responsive_web_grok_analysis_button_from_backend": True,
+    "post_ctas_fetch_enabled": True,
+    "freedom_of_speech_not_reach_fetch_enabled": True,
     "standardized_nudges_misinfo": True,
     "tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled": True,
-    "rweb_video_timestamps_enabled": True,
     "longform_notetweets_rich_text_read_enabled": True,
-    "longform_notetweets_inline_media_enabled": True,
+    "longform_notetweets_inline_media_enabled": False,
+    "responsive_web_grok_image_annotation_enabled": True,
+    "responsive_web_grok_imagine_annotation_enabled": True,
+    "responsive_web_grok_community_note_auto_translation_is_enabled": True,
     "responsive_web_enhance_cards_enabled": False,
 }
-TIMELINE_FIELD_TOGGLES = {"withArticlePlainText": True}
+TIMELINE_FIELD_TOGGLES = {"withArticleRichContentState": True, "withArticlePlainText": False}
+
+# Entries the server returns as an empty stub ("tweet_results": {}) - typically
+# limited-view / sensitive tweets and retweets of them. The id is still in the
+# entryId, so they get re-fetched individually via TweetResultByRestId and
+# spliced back into the page before it is saved. Opt-in fallback only: TS_HYDRATE=1.
+TWEET_BY_ID_URL = os.environ.get(
+    "TS_TWEET_URL",
+    "https://x.com/i/api/graphql/GZsN2Pc4knAoit6pXa4HSA/TweetResultByRestId",
+)
+HYDRATE_EMPTY = bool(os.environ.get("TS_HYDRATE"))
 
 REPOSTS_URL = "https://x.com/i/api/graphql/CnNg1YiKG7bRgi-RoIfKsw/UserRepostsTimeline"
 REPOSTS_FEATURES = {
@@ -316,6 +344,74 @@ def iter_tweet_results(entries, layout):
                 if tr:
                     yield tr.get("result")
 
+def _stub_id(entry_id):
+    """Tweet id from an entryId like 'tweet-123' or
+    'profile-conversation-9-tweet-123', else None."""
+    if "tweet-" not in entry_id:
+        return None
+    tid = entry_id.rsplit("tweet-", 1)[1]
+    return tid if tid.isdigit() else None
+
+def find_empty_tweet_stubs(entries):
+    """(tweet_results dict, tweet id) for every entry iter_tweet_results would
+    yield whose tweet_results has no 'result'. The dict is the live object inside
+    the page JSON, so filling it in updates the page."""
+    stubs = []
+    for e in entries:
+        entry_id = e.get("entryId", "")
+        content = e.get("content", {}) or {}
+        tr = None
+        if entry_id.startswith("tweet-"):
+            tr = (content.get("itemContent") or {}).get("tweet_results")
+            tid = _stub_id(entry_id)
+        elif entry_id.startswith("profile-conversation-"):
+            items = content.get("items", []) or []
+            if not items:
+                continue
+            last = items[-1]
+            tr = ((last.get("item") or {}).get("itemContent") or {}).get("tweet_results")
+            tid = _stub_id(last.get("entryId", ""))
+        else:
+            continue
+        if tr is not None and not tr.get("result") and tid:
+            stubs.append((tr, tid))
+    return stubs
+
+def fetch_tweet_by_id(session, headers, tweet_id):
+    variables = {
+        "tweetId": str(tweet_id),
+        "includePromotedContent": False,
+        "withBirdwatchNotes": True,
+        "withVoice": False,
+        "withCommunity": False,
+    }
+    params = {
+        "variables": json.dumps(variables, separators=(",", ":")),
+        "features": json.dumps(TIMELINE_FEATURES, separators=(",", ":")),
+        "fieldToggles": json.dumps(TIMELINE_FIELD_TOGGLES, separators=(",", ":")),
+    }
+    try:
+        resp = session.get(TWEET_BY_ID_URL, headers=headers, params=params)
+        return ((resp.json().get("data") or {}).get("tweetResult") or {}).get("result")
+    except (ValueError, requests.RequestException, AttributeError):
+        return None
+
+def hydrate_empty_entries(data, fetch):
+    """Fill empty tweet_results stubs in a timeline page in place using
+    fetch(tweet_id) -> result dict or None. Returns (filled, total_stubs)."""
+    entries, _ = get_entries(data)
+    stubs = find_empty_tweet_stubs(entries)
+    filled = 0
+    for tr, tid in stubs:
+        res = fetch(tid)
+        if res and unwrap_tweet_result(res):
+            tr["result"] = res
+            filled += 1
+        else:
+            print(f"[!] tweet {tid}: empty in timeline and TweetResultByRestId returned no tweet "
+                  f"(deleted, or hidden from this session) - skipped")
+    return filled, len(stubs)
+
 def get_cursor(entries, cursor_type="Bottom"):
     for e in entries:
         content = e.get("content", {}) or {}
@@ -390,6 +486,31 @@ def next_live_idx(idx, tokens, dead_keys):
 
 def build_headers(csrf_token, auth_token):
     csrf_token = (SESSION_META.get(auth_token) or {}).get("ct0") or csrf_token
+    if not os.environ.get("TS_ANDROID_HEADERS"):
+        return {
+            "Accept": "*/*",
+            "Accept-Encoding": "gzip",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Content-Type": "application/json",
+            "Origin": "https://x.com",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                          "(KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+            "X-Twitter-Active-User": "yes",
+            "X-Twitter-Client-Language": "en",
+            "Priority": "u=1, i",
+            "X-Twitter-Auth-Type": "OAuth2Session",
+            "X-Csrf-Token": csrf_token,
+            "Cookie": f"auth_token={auth_token}; ct0={csrf_token}",
+            "Referer": "https://x.com/",
+            "Sec-Ch-Ua": '"Google Chrome";v="142", "Chromium";v="142", "Not A(Brand";v="24"',
+            "Sec-Ch-Ua-Mobile": "?0",
+            "Sec-Ch-Ua-Platform": "Windows",
+            "Sec-Fetch-Dest": "empty",
+            "Sec-Fetch-Mode": "cors",
+            "Sec-Fetch-Site": "same-origin",
+            "Authorization": f"Bearer {BEARER_TOKEN}",
+        }
+    # TS_ANDROID_HEADERS=1: the old minimal header set (shows stubs for limited-view tweets).
     return {
         "Authorization": f"Bearer {BEARER_TOKEN}",
         "User-Agent": "TwitterAndroid/10.21.1",
@@ -676,15 +797,22 @@ def scrape(user, max_tweets=None, until=None, since=None, max_id=None, since_id=
                 "userId": user_id,
                 "count": 20,
                 "includePromotedContent": False,
-                "includeHasBirdwatchNotes": True,
-                "withBirdwatchNotes": True,
                 "withCommunity": True,
                 "withVoice": True,
-                "withV2Timeline": True,
             }
+            if os.environ.get("TS_LEGACY_VARS"):
+                variables.update({
+                    "includeHasBirdwatchNotes": True,
+                    "withBirdwatchNotes": True,
+                    "withV2Timeline": True,
+                })
             req_url, req_features, req_field_toggles = TIMELINE_URL, TIMELINE_FEATURES, TIMELINE_FIELD_TOGGLES
         if cursor:
             variables["cursor"] = cursor
+        if not retweets:
+            variables = {"userId": variables["userId"],
+                         **({"cursor": cursor} if cursor else {}),
+                         **{k: v for k, v in variables.items() if k not in ("userId", "cursor")}}
 
         cursor_label = f"…{cursor[-24:]}" if cursor else "(start)"
         print(
@@ -703,6 +831,17 @@ def scrape(user, max_tweets=None, until=None, since=None, max_id=None, since_id=
         resp = session.get(req_url, headers=headers, params=req_params)
 
         out_path = os.path.join(dest, f"{count_next}.json")
+        if os.environ.get("TS_DUMP_REQ"):
+            _lines = [f"url: {resp.request.url}", f"status: {resp.status_code}",
+                      f"session: {token_label}", ""]
+            for _k, _v in resp.request.headers.items():
+                if _k.lower() == "cookie":
+                    _v = "; ".join(c.split("=", 1)[0].strip() + "=<redacted>" for c in _v.split(";"))
+                elif _k.lower() == "x-csrf-token":
+                    _v = "<redacted>"
+                _lines.append(f"{_k}: {_v}")
+            with open(os.path.join(dest, f"{count_next}.req.txt"), "w") as _f:
+                _f.write("\n".join(_lines) + "\n")
         try:
             data = resp.json()
         except ValueError:
@@ -797,7 +936,19 @@ def scrape(user, max_tweets=None, until=None, since=None, max_id=None, since_id=
             continue
 
         consecutive_errors = 0
+        if HYDRATE_EMPTY:
+            filled, n_stubs = hydrate_empty_entries(
+                data, lambda tid: fetch_tweet_by_id(session, headers, tid))
+            if n_stubs:
+                print(f"[*] {n_stubs} empty tweet stub(s) on this page - re-fetched {filled} via TweetResultByRestId")
+            if filled:
+                with open(out_path, "w") as f:
+                    json.dump(data, f)
         entries, layout = get_entries(data)
+        _stubs = find_empty_tweet_stubs(entries)
+        if _stubs and not HYDRATE_EMPTY:
+            print(f"[!] {len(_stubs)} empty tweet stub(s) returned by the server for token {token_label}: "
+                  + ", ".join(tid for _, tid in _stubs))
         tweets = list(iter_tweet_results(entries, layout))
         next_cursor = get_cursor(entries, "Bottom")
         pinned_ids = get_pinned_ids(data)
