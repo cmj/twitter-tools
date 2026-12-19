@@ -13,7 +13,8 @@ jobs=100 # parallel jobs
 
 lmao() {
   id=$1 
-    curl -sI "https://cdn.syndication.twimg.com/tweet-result?id=${id}&lang=en&token=0" | 
+    #curl -sI "https://cdn.syndication.twimg.com/tweet-result?id=${id}&lang=en&token=0" | 
+    syndication.py "${id}"
       sed -En 's/^content-length: (.*)\r/\1/p' | 
       while read l; do 
         if [ "$l" -lt 500 ]; then 
