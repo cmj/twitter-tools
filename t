@@ -1,6 +1,6 @@
 #!/bin/bash
 # usage: t [-a] [-g] [-R] [-r] [tweet_id | url | @user [n]]
-# guest (default): guest token, no login, no birdwatch info.
+# guest (default): x.com GraphQL with a web bearer + guest token, no login, no birdwatch info.
 # -a: your session cookies from ~/.env-twitter (x_csrf_token, auth_token).
 
 [ -f ~/.env-twitter ] && source ~/.env-twitter
@@ -65,21 +65,24 @@ q_user=${T_USER_QID:--oaLodhGbbnzJBACb1kk2Q}/UserByScreenName
 q_orig=${T_ORIGINALS_QID:-jcbfqPu_2XMNOwVyGypRhw}/UserOriginalsTimeline
 q_repl=${T_REPLIES_QID:-xz348nziCm96wndJ1S0MUQ}/UserRepliesTimeline
 q_tar=${T_TWEETS_REPLIES_QID:--gxtzCQbBPmOwxnY-SbiHQ}/UserTweetsAndReplies
-q_tweet_guest=(GZsN2Pc4knAoit6pXa4HSA/TweetResultByRestId WvlrBJ2bz8AuwoszWyie8A/TweetResultByRestId)
-api='https://x.com/i/api/graphql/GZsN2Pc4knAoit6pXa4HSA/TweetResultByRestId'
+# 404'ing on TweetResultByRestId, moving both to TweetResultsByRestIds
+#q_tweet_guest=(GZsN2Pc4knAoit6pXa4HSA/TweetResultByRestId WvlrBJ2bz8AuwoszWyie8A/TweetResultByRestId)
+q_tweet_guest='ZrFhyt8DYdkK3IY6_Le22g/TweetResultsByRestIds'
+#api='https://x.com/i/api/graphql/GZsN2Pc4knAoit6pXa4HSA/TweetResultByRestId'
+api='https://x.com/i/api/graphql/ZrFhyt8DYdkK3IY6_Le22g/TweetResultsByRestIds'
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/t
 mkdir -p "$cache"
 
-variables='{"count":1,"withSafetyModeUserFields":true,"includePromotedContent":true,"withQuickPromoteEligibilityTweetFields":true,"withVoice":true,"withV2Timeline":true,"withDownvotePerspective":false,"withBirdwatchNotes":true,"withCommunity":true,"withSuperFollowsUserFields":true,"withReactionsMetadata":false,"withReactionsPerspective":false,"withSuperFollowsTweetFields":true,"isMetatagsQuery":false,"withReplays":true,"withClientEventToken":false,"withAttachments":true,"withConversationQueryHighlights":true,"withMessageQueryHighlights":true,"withMessages":true,"tweetId":"'"${id}"'"}'
+variables='{"count":1,"withSafetyModeUserFields":true,"includePromotedContent":true,"withQuickPromoteEligibilityTweetFields":true,"withVoice":true,"withV2Timeline":true,"withDownvotePerspective":false,"withBirdwatchNotes":true,"withCommunity":true,"withSuperFollowsUserFields":true,"withReactionsMetadata":false,"withReactionsPerspective":false,"withSuperFollowsTweetFields":true,"isMetatagsQuery":false,"withReplays":true,"withClientEventToken":false,"withAttachments":true,"withConversationQueryHighlights":true,"withMessageQueryHighlights":true,"withMessages":true,"tweetId":"'"${id}"'","tweetIds":["'"${id}"'"]}'
 features='{"creator_subscriptions_tweet_preview_api_enabled":true,"communities_web_enable_tweet_community_results_fetch":true,"c9s_tweet_anatomy_moderator_badge_enabled":true,"articles_preview_enabled":true,"tweetypie_unmention_optimization_enabled":true,"responsive_web_edit_tweet_api_enabled":true,"graphql_is_translatable_rweb_tweet_is_translatable_enabled":true,"view_counts_everywhere_api_enabled":true,"longform_notetweets_consumption_enabled":true,"responsive_web_twitter_article_tweet_consumption_enabled":true,"tweet_awards_web_tipping_enabled":false,"creator_subscriptions_quote_tweet_preview_enabled":false,"freedom_of_speech_not_reach_fetch_enabled":true,"standardized_nudges_misinfo":true,"tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled":true,"tweet_with_visibility_results_prefer_gql_media_interstitial_enabled":true,"rweb_video_timestamps_enabled":true,"longform_notetweets_rich_text_read_enabled":true,"longform_notetweets_inline_media_enabled":true,"rweb_tipjar_consumption_enabled":true,"responsive_web_graphql_exclude_directive_enabled":true,"verified_phone_label_enabled":false,"responsive_web_graphql_skip_user_profile_image_extensions_enabled":false,"responsive_web_graphql_timeline_navigation_enabled":true,"responsive_web_enhance_cards_enabled":false}'
 fieldToggles='{"withArticleRichContentState":true,"withArticlePlainText":true}'
 features_tl='{"rweb_video_screen_enabled":false,"rweb_cashtags_enabled":true,"profile_label_improvements_pcf_label_in_post_enabled":true,"responsive_web_profile_redirect_enabled":false,"rweb_tipjar_consumption_enabled":false,"verified_phone_label_enabled":false,"creator_subscriptions_tweet_preview_api_enabled":true,"responsive_web_graphql_timeline_navigation_enabled":true,"responsive_web_graphql_skip_user_profile_image_extensions_enabled":false,"premium_content_api_read_enabled":false,"communities_web_enable_tweet_community_results_fetch":true,"c9s_tweet_anatomy_moderator_badge_enabled":true,"c9s_list_members_action_api_enabled":false,"c9s_superc9s_indication_enabled":false,"responsive_web_grok_analyze_button_fetch_trends_enabled":false,"responsive_web_grok_analyze_post_followups_enabled":true,"rweb_cashtags_composer_attachment_enabled":true,"responsive_web_jetfuel_frame":true,"responsive_web_grok_share_attachment_enabled":true,"responsive_web_grok_annotations_enabled":true,"articles_preview_enabled":true,"responsive_web_edit_tweet_api_enabled":true,"rweb_conversational_replies_downvote_enabled":false,"graphql_is_translatable_rweb_tweet_is_translatable_enabled":true,"view_counts_everywhere_api_enabled":true,"longform_notetweets_consumption_enabled":true,"responsive_web_twitter_article_tweet_consumption_enabled":true,"content_disclosure_indicator_enabled":true,"content_disclosure_ai_generated_indicator_enabled":true,"responsive_web_grok_show_grok_translated_post":true,"responsive_web_grok_analysis_button_from_backend":true,"post_ctas_fetch_enabled":true,"freedom_of_speech_not_reach_fetch_enabled":true,"standardized_nudges_misinfo":true,"tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled":true,"longform_notetweets_rich_text_read_enabled":true,"longform_notetweets_inline_media_enabled":false,"responsive_web_grok_image_annotation_enabled":true,"responsive_web_grok_imagine_annotation_enabled":true,"responsive_web_grok_community_note_auto_translation_is_enabled":true,"responsive_web_enhance_cards_enabled":false}'
 
-guest_token() {
+guest_token() {   # <bearer> [new]: guest tokens are tied to the bearer that asked for them
   local gf=$cache/guest_token.${1: -8} gt h
   [ "$2" = new ] && rm -f "$gf"
   if [ -z "$(find "$gf" -mmin -120 -size +0 2>/dev/null)" ]; then
-    for h in api.twitter.com api.x.com; do
+    for h in api.x.com api.twitter.com; do
       gt=$(curl -s -X POST -H "Authorization: Bearer $1" "https://$h/1.1/guest/activate.json" | jq -r '.guest_token // empty' 2>/dev/null)
       [ -n "$T_DEBUG" ] && echo "t: guest/activate via $h -> $([ -n "$gt" ] && echo "ok ...${gt: -4}" || echo FAILED)" >&2
       [ -n "$gt" ] && { printf '%s' "$gt" > "$gf"; break; }
@@ -88,6 +91,9 @@ guest_token() {
   cat "$gf" 2>/dev/null
 }
 
+# gql <id/Operation | url> <variables> [fieldToggles]
+# guest: first bearer that the query accepts (remembered per query), fresh guest token when refused,
+# and any feature flags the server says "cannot be null" get added and the call repeated
 gql() {
   local f=$features_tl u=$1 op=${1##*/} out code miss b gt gh try=0 renew= bi
   case $u in http*) ;; *) u=$gql_host/$u ;; esac
@@ -120,7 +126,7 @@ gql() {
   printf '%s' "$out"
 }
 
-apierr() {
+apierr() {   # http code and the server's own message for the last request
   local m; m=$(sed 1d "$cache/last" | jq -r '(.errors // [])[0].message // empty' 2>/dev/null)
   printf 'http %s%s' "$(head -n1 "$cache/last")" "${m:+: $m}"
 }
@@ -161,7 +167,7 @@ if [ -n "$user" ]; then
         | select(.core.user_results.result.rest_id == $uid)
         | select(.legacy.retweeted_status_result == null) ] as $t
       | if ($t | length) < $n then {short: ($t | length)}
-        else {data: {tweetResult: {result: $t[$n - 1]}}} end' 2>/dev/null)
+        else {data: {tweetResult: [{result: $t[$n - 1]}]}} end' 2>/dev/null)
   short=$(printf '%s' "$json" | jq -r '.short // empty' 2>/dev/null)
   [ -n "$short" ] && { echo "${0##*/}: only $short tweet(s) in @${user}'s timeline (asked for #$nth)" >&2; exit 1; }
   { [ -z "$json" ] || [ "$json" = null ]; } && die "no timeline data (stale query id? set T_ORIGINALS_QID / T_REPLIES_QID / T_TWEETS_REPLIES_QID)"
@@ -169,12 +175,12 @@ else
   if ((guest)); then
     for q in "${q_tweet_guest[@]}"; do
       json=$(gql "$q" "$variables")
-      [ -n "$(printf '%s' "$json" | jq -r '.data.tweetResult.result // empty' 2>/dev/null)" ] && break
+      [ -n "$(printf '%s' "$json" | jq -r '.data.tweetResult[0].result // empty' 2>/dev/null)" ] && break
     done
   else
     json=$(gql "$api" "$variables")
   fi
-  [ -n "$(printf '%s' "$json" | jq -r '.data.tweetResult.result // empty' 2>/dev/null)" ] || die "no tweet data (unavailable, or stale TweetResultByRestId id)"
+  [ -n "$(printf '%s' "$json" | jq -r '.data.tweetResult[0].result // empty' 2>/dev/null)" ] || die "no tweet data (unavailable, or stale TweetResultByRestId id)"
 fi
 
 if [ "$raw" -eq 1 ]; then
@@ -186,6 +192,16 @@ jq_prog=$(cat <<'JQ'
 def commas: tostring | [while(length>0; .[:-3]) | .[-3:]] | reverse | join(",");
 def color($c): "\u001b[\($c)m✓\u001b[0m";
 def str: if type == "string" then . else "" end;
+
+# seconds -> "3 hours, 18 minutes ago" (two largest non-zero adjacent units)
+def ago:
+  (floor | if . < 0 then 0 else . end) as $s
+  | [[($s / 86400 | floor), "day"], [($s % 86400 / 3600 | floor), "hour"],
+     [($s % 3600 / 60 | floor), "minute"], [($s % 60), "second"]] as $u
+  | ($u | map(.[0] > 0) | index(true)) as $i
+  | if $i == null then "just now"
+    else ($u[$i:$i + 2] | map(select(.[0] > 0))
+          | map("\(.[0]) \(.[1])\(if .[0] == 1 then "" else "s" end)") | join(", ")) + " ago" end;
 
 # full-size URL for a media entity: photo -> image url, video/gif -> best mp4
 def mediaurl:
@@ -226,10 +242,11 @@ def norm:
       replies: .legacy.reply_count, rts: .legacy.retweet_count, favs: .legacy.favorite_count,
       views: .views.count, src: (.source | str),
       loc: ([$u.legacy.location, $u.location.location] | map(select(type == "string")) | first // ""),
-      bw: (.has_birdwatch_notes == true), id: (.legacy.id_str // .rest_id) }
+      bw: (.has_birdwatch_notes == true), id: (.legacy.id_str // .rest_id),
+      ts: (.legacy.created_at | try (strptime("%a %b %d %H:%M:%S %z %Y") | mktime) catch null) }
     end;
 
-(.data.tweetResult.result | norm) as $t
+(.data.tweetResult[0].result | norm) as $t
 | if $t == null then "tweet unavailable" else
   $t
   | (if .vtype == "Business" then " " + color("38;5;220")
@@ -239,13 +256,14 @@ def norm:
   | (try ((.views // 0) | tonumber) catch 0) as $views
   | (.src | gsub("<[^>]*>";"")) as $src
   | (. as $r | $r.text | expand($r.urls; $r.media) | gsub("&amp;";"&") | gsub("  ";" ")) as $text
+  | (if .ts != null then " (\(now - .ts | ago))" else "" end) as $when
   | [ "↳ \(.replies | commas) ⇅ \(.rts | commas) ♥ \(.favs | commas)\(if $views > 0 then " 🡕 \($views | commas)" else "" end)",
       (if $src != "" then $src else empty end),
       (if .loc != "" then .loc else empty end),
       (if .bw then "𝚋𝚒𝚛𝚍𝚠𝚊𝚝𝚌𝚑 𝚗𝚘𝚝𝚎" else empty end),
       "https://twitter.com/\(.sn)/status/\(.id)"
     ] as $parts
-  | "@\(.sn) (\(.name))\($check): \($text)\(if .limited then " [\(.limited)]" else "" end) | \($parts | join(" | "))"
+  | "@\(.sn) (\(.name))\($check): \($text)\(if .limited then " [\(.limited)]" else "" end) | \($parts | join(" | "))\($when)"
   end
 JQ
 )
